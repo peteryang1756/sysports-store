@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const siteName = process.env.NEXT_PUBLIC_SITE_NAME || "LDC Store";
-const siteDescription = process.env.NEXT_PUBLIC_SITE_DESCRIPTION || "基于 Linux DO Credit 的虚拟商品自动发卡平台";
+const siteName = process.env.NEXT_PUBLIC_SITE_NAME || "餘額 Store";
+const siteDescription = process.env.NEXT_PUBLIC_SITE_DESCRIPTION || "基于 OIDC Credit 的虚拟商品自动发卡平台";
 
 export const metadata: Metadata = {
   title: {
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
     template: `%s | ${siteName}`,
   },
   description: siteDescription,
-  keywords: ["自动发卡", "虚拟商品", "Linux DO", "LDC"],
+  keywords: ["自动发卡", "虚拟商品", "OIDC", "餘額"],
 };
 
 export default function RootLayout({

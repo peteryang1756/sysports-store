@@ -18,7 +18,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { LinuxDoLogo } from "@/components/icons/linuxdo-logo";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -86,7 +85,7 @@ const SITE_ICON_MAP: Record<string, LucideIcon> = {
   Zap,
 };
 
-export function Header({ siteName = "LDC Store", siteIcon }: HeaderProps) {
+export function Header({ siteName = "Sysports Store", siteIcon }: HeaderProps) {
   const { data: session, status } = useSession();
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [storeIconEasterEggKey, setStoreIconEasterEggKey] = useState(0);
@@ -96,19 +95,18 @@ export function Header({ siteName = "LDC Store", siteIcon }: HeaderProps) {
     null
   );
 
-  // 检查是否是 Linux DO 登录用户
+  // 檢查是否為 OIDC 登入用戶
   const user = session?.user as { 
     name?: string; 
     image?: string; 
-    username?: string; 
     provider?: string;
     role?: string;
   } | undefined;
-  const isLoggedIn = user?.provider === "linux-do";
+  const isLoggedIn = user?.provider === "oidc";
   const isAdmin = user?.role === "admin";
 
   const handleLogin = () => {
-    signIn("linux-do");
+    signIn("oidc");
   };
 
   const handleLogout = () => {
@@ -219,8 +217,7 @@ export function Header({ siteName = "LDC Store", siteIcon }: HeaderProps) {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
                 <div className="px-2 py-1.5">
-                  <p className="text-sm font-medium">{user?.name || user?.username}</p>
-                  <p className="text-xs text-muted-foreground">@{user?.username}</p>
+                  <p className="text-sm font-medium">{user?.name || "用戶"}</p>
                 </div>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>
@@ -240,7 +237,7 @@ export function Header({ siteName = "LDC Store", siteIcon }: HeaderProps) {
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={handleLogout} className="cursor-pointer text-destructive">
                   <LogOut className="mr-2 h-4 w-4" />
-                  退出登录
+                  退出登入
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -252,9 +249,9 @@ export function Header({ siteName = "LDC Store", siteIcon }: HeaderProps) {
                 size="icon-sm"
                 className="sm:hidden rounded-full"
                 onClick={handleLogin}
-                aria-label="Linux DO Connect 登录"
+                aria-label="OIDC Connect 登入"
               >
-                <LinuxDoLogo className="h-4 w-4" />
+                <User className="h-4 w-4" />
               </Button>
               <Button
                 variant="outline"
@@ -262,8 +259,8 @@ export function Header({ siteName = "LDC Store", siteIcon }: HeaderProps) {
                 className="hidden sm:inline-flex"
                 onClick={handleLogin}
               >
-                <LinuxDoLogo className="mr-2 h-4 w-4" />
-                Linux DO Connect
+                <User className="mr-2 h-4 w-4" />
+                OIDC Connect
               </Button>
             </>
           )}

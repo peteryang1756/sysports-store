@@ -84,7 +84,7 @@ export function RestockRequestInline({
   const user = session?.user as
     | { id?: string; username?: string; name?: string; image?: string; provider?: string }
     | undefined;
-  const isLoggedIn = user?.provider === "linux-do";
+  const isLoggedIn = user?.provider === "oidc";
 
   const displayedRequesters = useMemo(() => {
     return requesters.slice(0, Math.max(1, maxAvatars));
@@ -97,8 +97,8 @@ export function RestockRequestInline({
 
   const handleRequest = () => {
     if (!isLoggedIn) {
-      toast.error("请先登录后再催补货");
-      signIn("linux-do");
+      toast.error("请先登入后再催补货");
+      signIn("oidc");
       return;
     }
 
@@ -131,7 +131,7 @@ export function RestockRequestInline({
 
   const buttonLabel = (() => {
     if (status === "loading") return "加载中";
-    if (!isLoggedIn) return "登录后催补货";
+    if (!isLoggedIn) return "登入后催补货";
     if (requestedByMe) return "已催补货";
     return "催补货";
   })();

@@ -66,7 +66,7 @@ async function seed() {
     if (existingAnnouncements.length === 0) {
       await db.insert(schema.announcements).values({
         title: "欢迎使用",
-        content: "欢迎使用 LDC Store 自动发卡系统，购买商品后将自动发放卡密到您的邮箱。",
+        content: "欢迎使用 餘額 Store 自动发卡系统，购买商品后将自动发放卡密到您的邮箱。",
         isActive: true,
         sortOrder: 1,
       });

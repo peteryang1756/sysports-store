@@ -122,9 +122,9 @@ export async function requestRestock(productId: string): Promise<RequestRestockR
     | { id?: string; username?: string; name?: string; image?: string; provider?: string }
     | undefined;
 
-  // 关键：只允许 Linux DO 登录用户参与，避免游客刷量 + 方便展示头像 group
-  if (!user?.id || user.provider !== "linux-do") {
-    return { success: false, message: "请先使用 Linux DO 登录后再催补货" };
+  // 关键：只允许 OIDC 登入用户参与，避免游客刷量 + 方便展示头像 group
+  if (!user?.id || user.provider !== "oidc") {
+    return { success: false, message: "请先使用 OIDC 登入后再催补货" };
   }
 
   const safeProductId = productId.trim();

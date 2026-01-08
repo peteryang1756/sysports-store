@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// 创建订单验证（仅登录用户可下单）
+// 创建订单验证（仅登入用户可下单）
 export const createOrderSchema = z.object({
   productId: z.string().uuid("无效的商品ID"),
   quantity: z.number().int().min(1, "数量至少为1").max(100, "数量不能超过100"),

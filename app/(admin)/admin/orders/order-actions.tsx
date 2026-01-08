@@ -63,7 +63,7 @@ export function OrderActions({ orderId, orderNo, status, refundReason, refundEna
    * 客户端退款：打开新窗口，通过表单提交绕过 CORS
    */
   const handleClientRefund = (): void => {
-    // 打开退款页面，该页面会通过表单提交到 LDC API
+    // 打开退款页面，该页面会通过表单提交到 餘額 API
     const refundWindow = window.open(
       `/admin/refund/${orderId}`,
       "refund_window",

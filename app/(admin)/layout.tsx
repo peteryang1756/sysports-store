@@ -21,7 +21,7 @@ export default async function AdminLayout({
     process.env.LINUXDO_CLIENT_ID && process.env.LINUXDO_CLIENT_SECRET
   );
   const isLdcPaymentConfigured = !!(
-    process.env.LDC_CLIENT_ID && process.env.LDC_CLIENT_SECRET
+    process.env.餘額_CLIENT_ID && process.env.餘額_CLIENT_SECRET
   );
 
   const shouldWarn = !isLinuxDoOAuthConfigured || !isLdcPaymentConfigured;
@@ -40,15 +40,15 @@ export default async function AdminLayout({
                 <ul className="list-disc pl-4">
                   {!isLinuxDoOAuthConfigured ? (
                     <li>
-                      Linux DO OAuth2 未配置（
+                      OIDC OAuth2 未配置（
                       <code>LINUXDO_CLIENT_ID</code> /{" "}
-                      <code>LINUXDO_CLIENT_SECRET</code>），用户将无法登录下单/查单。
+                      <code>LINUXDO_CLIENT_SECRET</code>），用户将无法登入下单/查单。
                     </li>
                   ) : null}
                   {!isLdcPaymentConfigured ? (
                     <li>
-                      Linux DO Credit 支付未配置（<code>LDC_CLIENT_ID</code> /{" "}
-                      <code>LDC_CLIENT_SECRET</code>），订单无法发起支付。
+                      OIDC Credit 支付未配置（<code>餘額_CLIENT_ID</code> /{" "}
+                      <code>餘額_CLIENT_SECRET</code>），订单无法发起支付。
                     </li>
                   ) : null}
                 </ul>

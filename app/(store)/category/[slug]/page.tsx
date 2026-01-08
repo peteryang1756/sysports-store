@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: CategoryPageProps) {
   }
 
   return {
-    title: `${category.name} - LDC Store`,
+    title: `${category.name} - 餘額 Store`,
     description: category.description || `${category.name} 分类商品`,
   };
 }

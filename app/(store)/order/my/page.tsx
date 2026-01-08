@@ -105,7 +105,7 @@ export default function MyOrdersPage() {
   const [refundEnabled, setRefundEnabled] = useState(false);
 
   const user = session?.user as { provider?: string } | undefined;
-  const isLoggedIn = user?.provider === "linux-do";
+  const isLoggedIn = user?.provider === "oidc";
 
   const loadOrders = useCallback(async (showRefreshState = false) => {
     if (showRefreshState) {
@@ -248,7 +248,7 @@ export default function MyOrdersPage() {
                     <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
                       <span>{formatShortTime(order.createdAt)}</span>
                       <span>×{order.quantity}</span>
-                      <span className="font-medium text-foreground">{order.totalAmount} LDC</span>
+                      <span className="font-medium text-foreground">{order.totalAmount} 餘額</span>
                     </div>
                   </div>
                   <Badge variant={status.variant} className={`shrink-0 text-xs ${status.className || ""}`}>

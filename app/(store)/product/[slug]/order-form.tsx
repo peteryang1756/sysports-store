@@ -12,7 +12,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { Loader2, Minus, Plus, CheckCircle2 } from "lucide-react";
-import { LinuxDoLogo } from "@/components/icons/linuxdo-logo";
 
 const orderFormSchema = z.object({
   quantity: z.number().int().min(1),
@@ -42,9 +41,9 @@ export function OrderForm({
   const { data: session, status } = useSession();
   const effectiveMax = Math.min(maxQuantity, stock);
 
-  // 检查是否是 Linux DO 登录用户
-  const user = session?.user as { username?: string; provider?: string } | undefined;
-  const isLoggedIn = user?.provider === "linux-do";
+  // 檢查是否為 OIDC 登入用戶
+  const user = session?.user as { provider?: string } | undefined;
+  const isLoggedIn = user?.provider === "oidc";
 
   const form = useForm<OrderFormValues>({
     resolver: zodResolver(orderFormSchema),
@@ -64,12 +63,12 @@ export function OrderForm({
   };
 
   const handleLogin = () => {
-    signIn("linux-do");
+    signIn("oidc");
   };
 
   const onSubmit = (values: OrderFormValues) => {
     if (!isLoggedIn) {
-      toast.error("请先登录");
+      toast.error("請先登入");
       return;
     }
 
@@ -77,45 +76,29 @@ export function OrderForm({
       const result = await createOrder({
         productId,
         quantity: values.quantity,
-        paymentMethod: "ldc",
+        paymentMethod: "credit", // 更新為 Credit 平台
       });
 
       if (result.success) {
-        toast.success("订单创建成功", {
-          description: `订单号: ${result.orderNo}`,
+        toast.success("訂單建立成功", {
+          description: `訂單號: ${result.orderNo}`,
         });
 
-        // 保存订单号到 localStorage，用于支付完成后回调页面读取
-        localStorage.setItem("ldc_last_order_no", result.orderNo!);
-
-        if (result.paymentForm) {
-          const form = document.createElement("form");
-          form.method = "POST";
-          form.action = result.paymentForm.actionUrl;
-          form.style.display = "none";
-
-          Object.entries(result.paymentForm.params).forEach(([key, value]) => {
-            const input = document.createElement("input");
-            input.type = "hidden";
-            input.name = key;
-            input.value = value;
-            form.appendChild(input);
-          });
-
-          document.body.appendChild(form);
-          form.submit();
+        // 移除舊的 localStorage 邏輯，改為直接跳轉到 checkoutUrl
+        if (result.checkoutUrl) {
+          window.location.href = result.checkoutUrl;
         } else {
-          router.push(`/order/result?out_trade_no=${result.orderNo}`);
+          router.push(`/order/result?orderNo=${result.orderNo}`);
         }
       } else {
-        toast.error("下单失败", {
+        toast.error("下單失敗", {
           description: result.message,
         });
       }
     });
   };
 
-  // 加载中
+  // 載入中
   if (status === "loading") {
     return (
       <div className="flex items-center justify-center py-8">
@@ -124,18 +107,19 @@ export function OrderForm({
     );
   }
 
-  // 未登录提示
+  // 未登入提示
   if (!isLoggedIn) {
     return (
       <div className="space-y-4">
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-center dark:border-amber-900 dark:bg-amber-950">
           <p className="text-sm text-amber-700 dark:text-amber-300">
-            请登录后购买商品
+            請登入後購買商品
           </p>
         </div>
         <Button onClick={handleLogin} className="w-full">
-          <LinuxDoLogo className="mr-2 h-4 w-4" />
-          Linux DO Connect
+          {/* 替換 OIDC Logo 為通用圖標 */}
+          <CheckCircle2 className="mr-2 h-4 w-4" />
+          OpenID Connect 登入
         </Button>
       </div>
     );
@@ -143,17 +127,17 @@ export function OrderForm({
 
   return (
     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-      {/* 登录用户提示 */}
+      {/* 登入用戶提示 */}
       <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">
         <CheckCircle2 className="h-4 w-4 flex-shrink-0" />
         <span>
-          已登录为 <strong>{user?.username}</strong>，支付完成后可在「我的订单」查看卡密
+          已登入，支付完成後可在「我的訂單」查看結果
         </span>
       </div>
 
       {/* Quantity */}
       <div className="space-y-2">
-        <Label>数量</Label>
+        <Label>數量</Label>
         <div className="flex items-center gap-3">
           <div className="flex items-center rounded-md border">
             <Button
@@ -189,7 +173,7 @@ export function OrderForm({
             </Button>
           </div>
           <span className="text-sm text-muted-foreground">
-            限购 {minQuantity}-{effectiveMax} 件
+            限購 {minQuantity}-{effectiveMax} 件
           </span>
         </div>
       </div>
@@ -198,16 +182,16 @@ export function OrderForm({
       <div className="flex items-center justify-between pt-2">
         <div>
           <span className="text-sm text-muted-foreground">{productName} × {quantity}</span>
-          <div className="text-xl font-bold">{totalPrice} LDC</div>
+          <div className="text-xl font-bold">{totalPrice} 餘額</div>
         </div>
         <Button type="submit" disabled={isPending}>
           {isPending ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              处理中
+              處理中
             </>
           ) : (
-            "立即购买"
+            "立即購買"
           )}
         </Button>
       </div>

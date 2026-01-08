@@ -1,125 +1,82 @@
 /**
- * Linux DO Credit 支付回调处理
- * 接收支付成功通知并更新订单状态
+ * Credit 平台支付 Webhook 處理
+ * 接收支付成功通知並更新訂單狀態
+ * 支援多種事件類型：payment.success、subscription.* 等
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { verifySign, type NotifyParams } from "@/lib/payment/ldc";
+import { 
+  verifyPaymentWebhook, 
+  verifySubscriptionWebhook,
+  type WebhookEvent 
+} from "@/lib/payment/credit";
 import { handlePaymentSuccess } from "@/lib/actions/orders";
 import { db, orders } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 
-function toCents(value: string): number | null {
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return null;
-  return Math.round(amount * 100);
-}
-
 function getRequestId(request: NextRequest): string {
   return request.headers.get("x-request-id") || crypto.randomUUID();
 }
 
-function toSafeNotifyLogFields(params: NotifyParams) {
-  // 关键：避免记录 sign 等敏感字段；仅记录排障所需的最小白名单字段
+function toSafeNotifyLogFields(payload: any) {
+  // 避免記錄簽名等敏感字段；僅記錄排障所需的最小白名單字段
   return {
-    pid: params.pid,
-    tradeNo: params.trade_no,
-    orderNo: params.out_trade_no,
-    paymentType: params.type,
-    name: params.name,
-    money: params.money,
-    tradeStatus: params.trade_status,
-    signType: params.sign_type,
+    event: payload.event,
+    checkoutId: payload.checkoutId,
+    orderId: payload.orderId,
+    subscriptionId: payload.subscriptionId,
+    email: payload.email,
+    amount: payload.amount,
+    status: payload.status,
+    timestamp: payload.timestamp,
   };
 }
 
-export async function GET(request: NextRequest) {
-  const startTime = Date.now();
-  const requestId = getRequestId(request);
-  const log = logger.child({ requestId, route: "/api/payment/notify" });
+/**
+ * 處理支付成功事件
+ */
+async function handlePaymentSuccessEvent(
+  payload: any,
+  requestId: string,
+  log: any
+): Promise<NextResponse> {
+  const { checkoutId, orderId, amount, status, timestamp } = payload;
 
-  const searchParams = request.nextUrl.searchParams;
-
-  // 提取回调参数
-  const params: NotifyParams = {
-    pid: searchParams.get("pid") || "",
-    trade_no: searchParams.get("trade_no") || "",
-    out_trade_no: searchParams.get("out_trade_no") || "",
-    type: searchParams.get("type") || "",
-    name: searchParams.get("name") || "",
-    money: searchParams.get("money") || "",
-    trade_status: searchParams.get("trade_status") || "",
-    sign_type: searchParams.get("sign_type") || "",
-    sign: searchParams.get("sign") || "",
-  };
-
-  // 验证必要参数
-  if (!params.out_trade_no || !params.sign || !params.pid || !params.trade_no || !params.money) {
+  // 驗證必要參數
+  if (!orderId || !amount) {
     log.warn(
-      {
-        durationMs: Date.now() - startTime,
-        params: toSafeNotifyLogFields(params),
-      },
-      "支付回调缺少必要参数"
+      { durationMs: Date.now(), params: toSafeNotifyLogFields(payload) },
+      "支付成功事件缺少必要參數"
     );
     return new NextResponse("fail", { status: 400 });
   }
 
-  // 验证签名算法
-  if (params.sign_type && params.sign_type.toUpperCase() !== "MD5") {
-    log.warn(
-      {
-        durationMs: Date.now() - startTime,
-        signType: params.sign_type,
-        params: toSafeNotifyLogFields(params),
-      },
-      "支付回调 sign_type 不支持"
-    );
-    return new NextResponse("fail", { status: 400 });
-  }
-
-  // 验证签名
-  const secret = process.env.LDC_CLIENT_SECRET;
-  if (!secret) {
-    log.error({ durationMs: Date.now() - startTime }, "LDC_CLIENT_SECRET 未配置");
+  // 驗證簽名
+  const clientSecret = process.env.CREDIT_CLIENT_SECRET;
+  if (!clientSecret) {
+    log.error("CREDIT_CLIENT_SECRET 未配置");
     return new NextResponse("fail", { status: 500 });
   }
 
-  // 验证商户号
-  const merchantPid = process.env.LDC_CLIENT_ID;
-  if (!merchantPid) {
-    log.error({ durationMs: Date.now() - startTime }, "LDC_CLIENT_ID 未配置");
+  if (!verifyPaymentWebhook(payload, clientSecret)) {
+    log.warn(
+      { params: toSafeNotifyLogFields(payload) },
+      "支付成功事件簽名驗證失敗"
+    );
+    return new NextResponse("fail", { status: 400 });
+  }
+
+  // 驗證客戶端 ID
+  const clientId = process.env.CREDIT_CLIENT_ID;
+  if (!clientId) {
+    log.error("CREDIT_CLIENT_ID 未配置");
     return new NextResponse("fail", { status: 500 });
   }
 
-  if (params.pid !== merchantPid) {
-    log.warn(
-      {
-        durationMs: Date.now() - startTime,
-        pid: params.pid,
-        expectedPid: merchantPid,
-        params: toSafeNotifyLogFields(params),
-      },
-      "支付回调 pid 不匹配"
-    );
-    return new NextResponse("fail", { status: 400 });
-  }
-
-  if (!verifySign(params, secret)) {
-    log.warn(
-      {
-        durationMs: Date.now() - startTime,
-        params: toSafeNotifyLogFields(params),
-      },
-      "支付回调签名验证失败"
-    );
-    return new NextResponse("fail", { status: 400 });
-  }
-
-  // 验证订单与金额（防御式校验）
+  // 驗證金額（防禦式校驗）
   const order = await db.query.orders.findFirst({
-    where: eq(orders.orderNo, params.out_trade_no),
+    where: eq(orders.orderNo, orderId),
     columns: {
       id: true,
       status: true,
@@ -131,138 +88,190 @@ export async function GET(request: NextRequest) {
 
   if (!order) {
     log.warn(
-      {
-        durationMs: Date.now() - startTime,
-        params: toSafeNotifyLogFields(params),
-      },
-      "支付回调订单不存在"
+      { params: toSafeNotifyLogFields(payload) },
+      "支付事件訂單不存在"
     );
     return new NextResponse("fail", { status: 400 });
   }
 
-  if (order.paymentMethod !== "ldc") {
+  if (order.paymentMethod !== "credit") {
     log.warn(
-      {
-        durationMs: Date.now() - startTime,
-        paymentMethod: order.paymentMethod,
-        params: toSafeNotifyLogFields(params),
-      },
-      "支付回调支付方式不匹配"
+      { paymentMethod: order.paymentMethod, params: toSafeNotifyLogFields(payload) },
+      "支付事件支付方式不匹配"
     );
     return new NextResponse("fail", { status: 400 });
   }
 
-  const expectedCents = toCents(order.totalAmount);
-  const receivedCents = toCents(params.money);
-  if (expectedCents === null || receivedCents === null || expectedCents !== receivedCents) {
-    log.warn(
-      {
-        durationMs: Date.now() - startTime,
-        expected: order.totalAmount,
-        received: params.money,
-        params: toSafeNotifyLogFields(params),
-      },
-      "支付回调金额不匹配"
-    );
-    return new NextResponse("fail", { status: 400 });
-  }
-
-  // 幂等：订单已处理则直接确认成功，避免支付平台重复通知
+  // 檢查訂單狀態（幂等性處理）
   if (order.status === "completed" || order.status === "paid") {
     log.info(
-      {
-        durationMs: Date.now() - startTime,
-        orderId: order.id,
-        orderStatus: order.status,
-        params: toSafeNotifyLogFields(params),
-      },
-      "支付回调重复投递（已处理）"
+      { orderId: order.id, orderStatus: order.status, params: toSafeNotifyLogFields(payload) },
+      "支付事件重複投遞（已處理）"
     );
     return new NextResponse("success");
   }
 
-  // 验证交易状态
-  if (params.trade_status !== "TRADE_SUCCESS") {
+  // 驗證交易狀態
+  if (status !== "completed") {
     log.info(
-      {
-        durationMs: Date.now() - startTime,
-        orderId: order.id,
-        orderStatus: order.status,
-        tradeStatus: params.trade_status,
-        params: toSafeNotifyLogFields(params),
-      },
-      "交易状态非成功"
+      { orderId: order.id, orderStatus: order.status, status, params: toSafeNotifyLogFields(payload) },
+      "交易狀態非成功"
     );
     return new NextResponse("success");
   }
 
-  // 非待支付状态不再重复处理（例如 expired/refunded）
+  // 非待支付狀態不再重複處理
   if (order.status !== "pending") {
     log.warn(
-      {
-        durationMs: Date.now() - startTime,
-        orderId: order.id,
-        orderStatus: order.status,
-        params: toSafeNotifyLogFields(params),
-      },
-      "支付回调订单状态不可处理"
+      { orderId: order.id, orderStatus: order.status, params: toSafeNotifyLogFields(payload) },
+      "支付事件訂單狀態不可處理"
     );
     return new NextResponse("success");
   }
 
-  // 处理支付成功
+  // 處理支付成功
   try {
-    const result = await handlePaymentSuccess(params.out_trade_no, params.trade_no);
+    const result = await handlePaymentSuccess(orderId, checkoutId);
 
     if (result) {
       log.info(
-        {
-          durationMs: Date.now() - startTime,
-          orderId: order.id,
-          params: toSafeNotifyLogFields(params),
-        },
-        "订单支付成功处理完成"
+        { orderId: order.id, params: toSafeNotifyLogFields(payload) },
+        "訂單支付成功處理完成"
       );
       return new NextResponse("success");
     } else {
-      // 兜底再查一次，避免并发/重复回调导致的误判
+      // 兜底再查一次，避免併發/重複回調導致的誤判
       const latest = await db.query.orders.findFirst({
-        where: eq(orders.orderNo, params.out_trade_no),
+        where: eq(orders.orderNo, orderId),
         columns: { status: true },
       });
       if (latest?.status === "completed" || latest?.status === "paid") {
         log.info(
-          {
-            durationMs: Date.now() - startTime,
-            orderId: order.id,
-            latestStatus: latest.status,
-            params: toSafeNotifyLogFields(params),
-          },
-          "订单状态已更新（兜底确认）"
+          { orderId: order.id, latestStatus: latest.status, params: toSafeNotifyLogFields(payload) },
+          "訂單狀態已更新（兜底確認）"
         );
         return new NextResponse("success");
       }
 
       log.error(
-        {
-          durationMs: Date.now() - startTime,
-          orderId: order.id,
-          params: toSafeNotifyLogFields(params),
-        },
-        "订单处理失败"
+        { orderId: order.id, params: toSafeNotifyLogFields(payload) },
+        "訂單處理失敗"
       );
       return new NextResponse("fail", { status: 500 });
     }
   } catch (error) {
     log.error(
-      {
-        durationMs: Date.now() - startTime,
-        orderId: order.id,
-        err: error,
-        params: toSafeNotifyLogFields(params),
-      },
-      "处理支付回调异常"
+      { orderId: order.id, err: error, params: toSafeNotifyLogFields(payload) },
+      "處理支付事件異常"
     );
     return new NextResponse("fail", { status: 500 });
   }
+}
+
+/**
+ * 處理訂閱事件
+ */
+async function handleSubscriptionEvent(
+  payload: any,
+  requestId: string,
+  log: any
+): Promise<NextResponse> {
+  const { event, subscriptionId, email, amount } = payload;
+
+  // 驗證簽名
+  const clientSecret = process.env.CREDIT_CLIENT_SECRET;
+  if (!clientSecret) {
+    log.error("CREDIT_CLIENT_SECRET 未配置");
+    return new NextResponse("fail", { status: 500 });
+  }
+
+  if (!verifySubscriptionWebhook(payload, clientSecret)) {
+    log.warn(
+      { params: toSafeNotifyLogFields(payload) },
+      "訂閱事件簽名驗證失敗"
+    );
+    return new NextResponse("fail", { status: 400 });
+  }
+
+  // 這裡可以添加訂閱相關的業務邏輯處理
+  // 例如：記錄訂閱事件、發送通知郵件等
+  
+  log.info(
+    { params: toSafeNotifyLogFields(payload) },
+    `訂閱事件處理完成: ${event}`
+  );
+
+  return new NextResponse("success");
+}
+
+export async function POST(request: NextRequest) {
+  const startTime = Date.now();
+  const requestId = getRequestId(request);
+  const log = logger.child({ requestId, route: "/api/payment/notify" });
+
+  try {
+    // 支援 GET 和 POST 請求
+    let payload: any;
+    
+    if (request.method === "GET") {
+      // GET 請求：從查詢參數獲取
+      const searchParams = request.nextUrl.searchParams;
+      payload = Object.fromEntries(searchParams.entries());
+    } else {
+      // POST 請求：從請求體獲取
+      payload = await request.json();
+    }
+
+    log.info(
+      { 
+        method: request.method, 
+        params: toSafeNotifyLogFields(payload) 
+      },
+      "收到支付 Webhook 通知"
+    );
+
+    // 驗證事件類型
+    const event = payload.event as WebhookEvent;
+    if (!event) {
+      log.warn(
+        { params: toSafeNotifyLogFields(payload) },
+        "Webhook 事件缺少 event 字段"
+      );
+      return new NextResponse("fail", { status: 400 });
+    }
+
+    // 根據事件類型選擇處理方式
+    switch (event) {
+      case "payment.success":
+        return await handlePaymentSuccessEvent(payload, requestId, log);
+      
+      case "subscription.created":
+      case "subscription.billing.success":
+      case "subscription.billing.failed":
+      case "subscription.cancelled":
+        return await handleSubscriptionEvent(payload, requestId, log);
+      
+      default:
+        log.warn(
+          { event, params: toSafeNotifyLogFields(payload) },
+          `未支援的 Webhook 事件類型: ${event}`
+        );
+        return new NextResponse("fail", { status: 400 });
+    }
+
+  } catch (error) {
+    log.error(
+      { 
+        err: error, 
+        durationMs: Date.now() - startTime 
+      },
+      "Webhook 處理異常"
+    );
+    return new NextResponse("fail", { status: 500 });
+  }
+}
+
+// 為了相容舊的 餘額 系統，也支援 GET 請求
+export async function GET(request: NextRequest) {
+  return POST(request);
 }

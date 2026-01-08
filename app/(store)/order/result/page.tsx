@@ -21,7 +21,7 @@ import {
 import { formatLocalTime } from "@/lib/time";
 
 interface OrderResultPageProps {
-  searchParams: Promise<{ out_trade_no?: string }>;
+  searchParams: Promise<{ orderNo?: string }>;
 }
 
 interface OrderData {
@@ -42,7 +42,7 @@ const MAX_POLL_COUNT = 15; // 最多轮询 15 次（共 30 秒）
 export default function OrderResultPage({ searchParams }: OrderResultPageProps) {
   const params = use(searchParams);
   const { data: session, status: sessionStatus } = useSession();
-  const [orderNo, setOrderNo] = useState(params.out_trade_no || "");
+  const [orderNo, setOrderNo] = useState(params.orderNo || "");
 
   const [order, setOrder] = useState<OrderData | null>(null);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
@@ -50,24 +50,18 @@ export default function OrderResultPage({ searchParams }: OrderResultPageProps) 
   const [isLoading, setIsLoading] = useState(true);
   const [isPolling, setIsPolling] = useState(false);
   
-  // 轮询计数器
+  // 輪詢計數器
   const pollCountRef = useRef(0);
   const pollTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-  // 检查是否是 Linux DO 登录用户
+  // 檢查是否為 OIDC 登入用戶
   const user = session?.user as { provider?: string } | undefined;
-  const isLoggedIn = user?.provider === "linux-do";
+  const isLoggedIn = user?.provider === "oidc";
 
-  // 如果 URL 没有订单号参数，尝试从 localStorage 读取
+  // 移除舊的 localStorage 邏輯，因為新系統直接使用 checkoutUrl 重定向
   useEffect(() => {
-    if (!params.out_trade_no) {
-      const savedOrderNo = localStorage.getItem("ldc_last_order_no");
-      if (savedOrderNo) {
-        setOrderNo(savedOrderNo);
-        localStorage.removeItem("ldc_last_order_no");
-      }
-    }
-  }, [params.out_trade_no]);
+    // 新系統不需要從 localStorage 讀取訂單號
+  }, [params.orderNo]);
 
   // 清理轮询定时器
   useEffect(() => {
@@ -126,7 +120,7 @@ export default function OrderResultPage({ searchParams }: OrderResultPageProps) 
     }
 
     if (!isLoggedIn) {
-      setError("请先登录查看订单");
+      setError("请先登入查看订单");
       setIsLoading(false);
       return;
     }
@@ -147,37 +141,37 @@ export default function OrderResultPage({ searchParams }: OrderResultPageProps) 
     }
   };
 
-  // 加载中
+  // 載入中
   if (isLoading || sessionStatus === "loading") {
     return (
       <div className="mx-auto max-w-md px-4 py-12 text-center">
         <Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" />
-        <p className="mt-4 text-muted-foreground">加载中...</p>
+        <p className="mt-4 text-muted-foreground">載入中...</p>
       </div>
     );
   }
 
-  // 未登录
+  // 未登入
   if (!isLoggedIn) {
     return (
       <div className="mx-auto max-w-md px-4 py-12 text-center">
         <XCircle className="mx-auto h-12 w-12 text-muted-foreground" />
-        <p className="mt-4 text-muted-foreground">请先登录查看订单</p>
+        <p className="mt-4 text-muted-foreground">請先登入查看訂單</p>
         <Link href="/">
-          <Button className="mt-4">返回首页</Button>
+          <Button className="mt-4">返回首頁</Button>
         </Link>
       </div>
     );
   }
 
-  // 订单号无效
+  // 訂單號無效
   if (!orderNo) {
     return (
       <div className="mx-auto max-w-md px-4 py-12 text-center">
         <XCircle className="mx-auto h-12 w-12 text-muted-foreground" />
-        <p className="text-muted-foreground">订单号无效</p>
+        <p className="text-muted-foreground">訂單號無效</p>
         <Link href="/">
-          <Button className="mt-4">返回首页</Button>
+          <Button className="mt-4">返回首頁</Button>
         </Link>
       </div>
     );
@@ -250,8 +244,8 @@ export default function OrderResultPage({ searchParams }: OrderResultPageProps) 
               <p className="font-mono">{order.orderNo}</p>
             </div>
             <div>
-              <span className="text-muted-foreground">金额</span>
-              <p className="font-semibold">{order.totalAmount} LDC</p>
+              <span className="text-muted-foreground">金額</span>
+              <p className="font-semibold">{order.totalAmount} 餘額</p>
             </div>
             <div>
               <span className="text-muted-foreground">数量</span>

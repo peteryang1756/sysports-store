@@ -134,9 +134,9 @@ describe("createPayment", () => {
   it("should build form data and sign correctly", async () => {
     await withEnv(
       {
-        LDC_CLIENT_ID: "1001",
-        LDC_CLIENT_SECRET: "secret",
-        LDC_GATEWAY: "https://pay.example.com/epay",
+        餘額_CLIENT_ID: "1001",
+        餘額_CLIENT_SECRET: "secret",
+        餘額_GATEWAY: "https://pay.example.com/epay",
       },
       async () => {
         const result = createPayment(

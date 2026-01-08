@@ -55,10 +55,10 @@ describe("RestockRequestInline", () => {
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /登录后催补货/i }));
+    fireEvent.click(screen.getByRole("button", { name: /登入后催补货/i }));
 
     expect(sonnerMock.toast.error).toHaveBeenCalled();
-    expect(authMocks.signIn).toHaveBeenCalledWith("linux-do");
+    expect(authMocks.signIn).toHaveBeenCalledWith("oidc");
     expect(actionMocks.requestRestock).not.toHaveBeenCalled();
   });
 
@@ -67,7 +67,7 @@ describe("RestockRequestInline", () => {
       data: {
         user: {
           id: "u1",
-          provider: "linux-do",
+          provider: "oidc",
           username: "tester",
           image: "https://example.com/u1.png",
         },

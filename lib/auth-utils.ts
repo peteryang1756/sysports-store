@@ -22,7 +22,7 @@ export async function requireAdmin(): Promise<AdminSession> {
   const user = session?.user as { id?: string; role?: string; name?: string; email?: string } | undefined;
 
   if (!user?.id) {
-    throw new Error("未登录");
+    throw new Error("未登入");
   }
 
   if (user.role !== "admin") {

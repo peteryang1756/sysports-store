@@ -28,7 +28,7 @@ export default auth((req) => {
     console[level](JSON.stringify(payload));
   };
 
-  // 保护 /admin 路由（登录页除外）
+  // 保护 /admin 路由（登入页除外）
   if (pathname.startsWith("/admin") && pathname !== "/admin/login") {
     if (!req.auth || !isAdmin) {
       const loginUrl = new URL("/admin/login", req.nextUrl.origin);
@@ -40,7 +40,7 @@ export default auth((req) => {
     }
   }
 
-  // 已登录的管理员访问登录页时重定向到后台首页
+  // 已登入的管理员访问登入页时重定向到后台首页
   if (pathname === "/admin/login" && req.auth && isAdmin) {
     const response = NextResponse.redirect(new URL("/admin", req.nextUrl.origin));
     response.headers.set("x-request-id", requestId);

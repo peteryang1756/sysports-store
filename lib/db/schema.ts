@@ -33,7 +33,7 @@ export const orderStatusEnum = pgEnum("order_status", [
 ]);
 
 export const paymentMethodEnum = pgEnum("payment_method", [
-  "ldc",       // Linux DO Credit
+  "ldc",       // OIDC Credit
   "alipay",    // 支付宝（预留）
   "wechat",    // 微信支付（预留）
   "usdt",      // USDT（预留）
@@ -127,9 +127,9 @@ export const orders = pgTable("orders", {
   status: orderStatusEnum("status").default("pending").notNull(),
   tradeNo: text("trade_no"), // 支付平台订单号
   
-  // 用户信息（OSS登录用户）
-  userId: text("user_id"), // Linux DO 用户ID
-  username: text("username"), // Linux DO 用户名
+  // 用户信息（OSS登入用户）
+  userId: text("user_id"), // OIDC 用户ID
+  username: text("username"), // OIDC 用户名
   
   // 联系信息（游客下单时使用）
   email: text("email"), // 游客下单时必填
@@ -208,7 +208,7 @@ export const restockRequests = pgTable("restock_requests", {
 ]);
 
 // ============================================
-// Login Rate Limits Table (登录限流)
+// Login Rate Limits Table (登入限流)
 // ============================================
 
 export const loginRateLimits = pgTable("login_rate_limits", {

@@ -41,14 +41,14 @@ describe("createOrder", () => {
     });
 
     expect(result.success).toBe(false);
-    expect(result.message).toContain("请先登录");
+    expect(result.message).toContain("请先登入");
   });
 
   it("should validate input before touching database", async () => {
     authMock.mockResolvedValueOnce({
       user: {
         id: "u1",
-        provider: "linux-do",
+        provider: "oidc",
         username: "tester",
       },
     });

@@ -112,7 +112,7 @@ export function AppSidebar() {
                   <Command className="size-4" />
                 </div>
                 <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-semibold">LDC Store</span>
+                  <span className="truncate font-semibold">餘額 Store</span>
                   <span className="truncate text-xs text-muted-foreground">
                     管理后台
                   </span>
@@ -267,7 +267,7 @@ export function AppSidebar() {
                   className="cursor-pointer rounded-lg text-red-600 focus:bg-red-50 focus:text-red-600 dark:focus:bg-red-950"
                 >
                   <LogOut className="size-4" />
-                  <span>退出登录</span>
+                  <span>退出登入</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
