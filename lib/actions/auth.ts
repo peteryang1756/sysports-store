@@ -22,7 +22,7 @@ export interface LoginResult {
 }
 
 /**
- * 管理员密码登录（带速率限制）
+ * 管理员密码登入（带速率限制）
  */
 export async function adminLogin(password: string): Promise<LoginResult> {
   // 获取客户端 IP
@@ -50,7 +50,7 @@ export async function adminLogin(password: string): Promise<LoginResult> {
   }
 
   try {
-    // 尝试登录
+    // 尝试登入
     const result = await signIn("credentials", {
       password: parsed.data.password,
       redirect: false,
@@ -58,12 +58,12 @@ export async function adminLogin(password: string): Promise<LoginResult> {
 
     // signIn 成功时不会返回 error
     if (result?.error) {
-      // 登录失败，记录失败尝试
+      // 登入失败，记录失败尝试
       const failResult = await recordFailedAttempt(clientIP);
       
       let message = "密码错误";
       if (failResult.blocked) {
-        message = failResult.message || "登录尝试次数过多，请稍后再试";
+        message = failResult.message || "登入尝试次数过多，请稍后再试";
       } else if (failResult.remaining !== undefined && failResult.remaining <= 2) {
         message = `密码错误，还剩 ${failResult.remaining} 次尝试机会`;
       }
@@ -76,20 +76,20 @@ export async function adminLogin(password: string): Promise<LoginResult> {
       };
     }
 
-    // 登录成功，清除速率限制记录
+    // 登入成功，清除速率限制记录
     await clearRateLimit(clientIP);
 
     return {
       success: true,
-      message: "登录成功",
+      message: "登入成功",
     };
   } catch (error) {
-    // NextAuth 登录失败会抛出错误
+    // NextAuth 登入失败会抛出错误
     const failResult = await recordFailedAttempt(clientIP);
 
     let message = "密码错误";
     if (failResult.blocked) {
-      message = failResult.message || "登录尝试次数过多，请稍后再试";
+      message = failResult.message || "登入尝试次数过多，请稍后再试";
     } else if (failResult.remaining !== undefined && failResult.remaining <= 2) {
       message = `密码错误，还剩 ${failResult.remaining} 次尝试机会`;
     }
@@ -104,10 +104,10 @@ export async function adminLogin(password: string): Promise<LoginResult> {
       };
     }
 
-    console.error("登录错误:", error);
+    console.error("登入错误:", error);
     return {
       success: false,
-      message: "登录失败，请稍后再试",
+      message: "登入失败，请稍后再试",
     };
   }
 }

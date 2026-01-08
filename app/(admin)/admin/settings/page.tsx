@@ -20,7 +20,7 @@ async function getDbSystemSettingsOrNull() {
 export default async function SystemStatusPage() {
   const dbSettings = await getDbSystemSettingsOrNull();
   // 从环境变量读取配置
-  const siteName = process.env.NEXT_PUBLIC_SITE_NAME || "LDC Store";
+  const siteName = process.env.NEXT_PUBLIC_SITE_NAME || "餘額 Store";
   const siteDescription = process.env.NEXT_PUBLIC_SITE_DESCRIPTION || "未配置";
 
   // 检查数据库配置
@@ -32,14 +32,14 @@ export default async function SystemStatusPage() {
   const isAuthTrustHostConfigured = authTrustHost === "true" || authTrustHost === "1";
   const isAdminPasswordConfigured = !!process.env.ADMIN_PASSWORD;
 
-  // 检查用户登录（Linux DO OAuth2）配置
+  // 检查用户登入（OIDC OAuth2）配置
   const linuxdoClientId = process.env.LINUXDO_CLIENT_ID;
   const linuxdoClientSecret = process.env.LINUXDO_CLIENT_SECRET;
   const isLinuxDoOAuthConfigured = !!(linuxdoClientId && linuxdoClientSecret);
 
   // 检查支付配置
-  const ldcClientId = process.env.LDC_CLIENT_ID;
-  const ldcClientSecret = process.env.LDC_CLIENT_SECRET;
+  const ldcClientId = process.env.餘額_CLIENT_ID;
+  const ldcClientSecret = process.env.餘額_CLIENT_SECRET;
   const isPaymentConfigured = !!(ldcClientId && ldcClientSecret);
 
   const configStatus = [
@@ -65,17 +65,17 @@ export default async function SystemStatusPage() {
       title: "管理员密码",
       env: "ADMIN_PASSWORD",
       ok: isAdminPasswordConfigured,
-      hint: "后台密码登录凭证",
+      hint: "后台密码登入凭证",
     },
     {
-      title: "Linux DO OAuth2",
+      title: "OIDC OAuth2",
       env: "LINUXDO_CLIENT_ID / LINUXDO_CLIENT_SECRET",
       ok: isLinuxDoOAuthConfigured,
       hint: "用户下单/查单必须",
     },
     {
-      title: "Linux DO Credit",
-      env: "LDC_CLIENT_ID / LDC_CLIENT_SECRET",
+      title: "OIDC Credit",
+      env: "餘額_CLIENT_ID / 餘額_CLIENT_SECRET",
       ok: isPaymentConfigured,
       hint: "积分支付",
     },
@@ -212,7 +212,7 @@ export default async function SystemStatusPage() {
               支付配置
             </CardTitle>
             <CardDescription>
-              Linux DO Credit 支付状态
+              OIDC Credit 支付状态
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -223,7 +223,7 @@ export default async function SystemStatusPage() {
                   <span className="font-medium text-emerald-600 dark:text-emerald-400">
                     支付已配置
                   </span>
-                  <Badge variant="secondary">LDC 支付可用</Badge>
+                  <Badge variant="secondary">餘額 支付可用</Badge>
                 </>
               ) : (
                 <>
@@ -241,12 +241,12 @@ export default async function SystemStatusPage() {
                 在 .env 文件中添加以下环境变量：
               </p>
               <pre className="text-xs bg-zinc-900 text-zinc-100 p-3 rounded-md overflow-x-auto">
-{`# Linux DO Credit 支付配置
-LDC_CLIENT_ID=your_client_id
-LDC_CLIENT_SECRET=your_client_secret
+{`# OIDC Credit 支付配置
+餘額_CLIENT_ID=your_client_id
+餘額_CLIENT_SECRET=your_client_secret
 
 # 可选：自定义支付网关
-LDC_GATEWAY=https://credit.linux.do/epay`}
+餘額_GATEWAY=https://credit.linux.do/epay`}
               </pre>
             </div>
           </CardContent>
@@ -276,18 +276,18 @@ AUTH_TRUST_HOST=true
 # 管理员后台密码
 ADMIN_PASSWORD=your_admin_password
 
-# Linux DO OAuth 登录（用户下单/查单必须）
+# OIDC OAuth 登入（用户下单/查单必须）
 LINUXDO_CLIENT_ID=your_oauth_client_id
 LINUXDO_CLIENT_SECRET=your_oauth_client_secret
 
 # 网站信息
-NEXT_PUBLIC_SITE_NAME=LDC Store
+NEXT_PUBLIC_SITE_NAME=餘額 Store
 NEXT_PUBLIC_SITE_DESCRIPTION=自动发卡系统
 
-# Linux DO Credit 支付
-LDC_CLIENT_ID=your_client_id
-LDC_CLIENT_SECRET=your_client_secret
-LDC_GATEWAY=https://credit.linux.do/epay`}
+# OIDC Credit 支付
+餘額_CLIENT_ID=your_client_id
+餘額_CLIENT_SECRET=your_client_secret
+餘額_GATEWAY=https://credit.linux.do/epay`}
               </pre>
             </div>
           </CardContent>

@@ -7,8 +7,8 @@ const loginSchema = z.object({
 });
 
 /**
- * 获取管理员用户名白名单
- * 从环境变量 ADMIN_USERNAMES 读取，逗号分隔
+ * 獲取管理員用戶名白名單
+ * 從環境變數 ADMIN_USERNAMES 讀取，逗號分隔
  * 例如: ADMIN_USERNAMES="admin1,admin2,kong"
  */
 function getAdminUsernames(): string[] {
@@ -19,77 +19,65 @@ function getAdminUsernames(): string[] {
   return adminUsernames.split(",").map((name) => name.trim()).filter(Boolean);
 }
 
-// Linux DO OAuth2 Provider 配置
-// 文档: https://connect.linux.do
-const LinuxDoProvider = {
-  id: "linux-do",
-  name: "Linux DO",
+// OpenID Connect Provider 配置
+// 根據 Auth.md 規範實現
+const OIDCProvider = {
+  id: "oidc",
+  name: "OpenID Connect",
   type: "oauth" as const,
   authorization: {
-    url: process.env.LINUXDO_AUTHORIZATION_URL || "https://connect.linux.do/oauth2/authorize",
-    params: { scope: "user" },
+    url: process.env.OIDC_ISSUER 
+      ? `${process.env.OIDC_ISSUER}/api/oauth/authorize`
+      : "https://sysports.de/api/oauth/authorize",
+    params: { 
+      scope: "openid profile email" 
+    },
   },
   token: {
-    url: process.env.LINUXDO_TOKEN_URL || "https://connect.linux.do/oauth2/token",
+    url: process.env.OIDC_ISSUER 
+      ? `${process.env.OIDC_ISSUER}/api/oauth/token`
+      : "https://sysports.de/api/oauth/token",
   },
   userinfo: {
-    url: process.env.LINUXDO_USERINFO_URL || "https://connect.linux.do/api/user",
+    url: process.env.OIDC_ISSUER 
+      ? `${process.env.OIDC_ISSUER}/api/oauth/userinfo`
+      : "https://sysports.de/api/oauth/userinfo",
   },
-  clientId: process.env.LINUXDO_CLIENT_ID,
-  clientSecret: process.env.LINUXDO_CLIENT_SECRET,
-  // 用户信息字段参考文档:
-  // id - 用户唯一标识（不可变）
-  // username - 论坛用户名
-  // name - 论坛用户昵称（可变）
-  // avatar_template - 用户头像模板URL（支持多种尺寸）
-  // active - 账号活跃状态
-  // trust_level - 信任等级（0-4）
-  // silenced - 禁言状态
-  // external_ids - 外部ID关联信息
+  clientId: process.env.OIDC_CLIENT_ID,
+  clientSecret: process.env.OIDC_CLIENT_SECRET,
+  checks: ["pkce", "state"] as const,
+  // OIDC 用戶信息字段處理
   profile(profile: {
-    id: number;
-    username: string;
+    sub: string; // 用戶唯一標識（穩定）
     name?: string;
-    avatar_template?: string;
-    active?: boolean;
-    trust_level?: number;
-    silenced?: boolean;
+    email?: string;
+    picture?: string;
   }) {
-    // 处理头像URL模板，替换 {size} 为实际尺寸
-    const avatarUrl = profile.avatar_template
-      ? profile.avatar_template.replace("{size}", "120")
-      : undefined;
-    
-    // 重要：Linux DO 的用户 ID（数字）转为字符串
-    // NextAuth v5 会覆盖 id 字段为内部 UUID，所以我们需要用自定义字段 linuxDoId 来保存真正的用户 ID
-    const linuxDoId = String(profile.id);
+    // 重要：使用 sub claim 作為穩定的用戶 ID
+    const oidcSub = profile.sub;
     
     return {
-      id: linuxDoId,
-      name: profile.name || profile.username,
-      email: `${profile.username}@linux.do`,
-      image: avatarUrl,
-      // 自定义字段（不会被 NextAuth 覆盖）
-      linuxDoId,
-      username: profile.username,
-      trustLevel: profile.trust_level,
-      active: profile.active,
-      silenced: profile.silenced,
+      id: oidcSub,
+      name: profile.name,
+      email: profile.email,
+      image: profile.picture,
+      // 自定義字段（不會被 NextAuth 覆蓋）
+      oidcSub,
     };
   },
 };
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   providers: [
-    // Linux DO OAuth2 登录（仅在配置了相关环境变量时启用）
-    ...(process.env.LINUXDO_CLIENT_ID && process.env.LINUXDO_CLIENT_SECRET
-      ? [LinuxDoProvider]
+    // OpenID Connect 登入（僅在配置了相關環境變數時啟用）
+    ...(process.env.OIDC_CLIENT_ID && process.env.OIDC_CLIENT_SECRET
+      ? [OIDCProvider]
       : []),
-    // 管理员密码登录
+    // 管理員密碼登入
     Credentials({
       name: "credentials",
       credentials: {
-        password: { label: "密码", type: "password" },
+        password: { label: "密碼", type: "password" },
       },
       async authorize(credentials) {
         const parsed = loginSchema.safeParse(credentials);
@@ -101,20 +89,20 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         const adminPassword = process.env.ADMIN_PASSWORD;
 
         if (!adminPassword) {
-          console.error("ADMIN_PASSWORD 环境变量未设置");
+          console.error("ADMIN_PASSWORD 環境變數未設置");
           return null;
         }
 
-        // 直接比较密码（明文）
+        // 直接比較密碼（明文）
         if (password !== adminPassword) {
           return null;
         }
 
-        // 返回固定的管理员用户
+        // 返回固定的管理員用戶
         return {
           id: "admin",
           email: "admin@localhost",
-          name: "管理员",
+          name: "管理員",
           role: "admin",
         };
       },
@@ -123,30 +111,28 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   callbacks: {
     async jwt({ token, user, account }) {
       if (user) {
-        // 获取自定义字段 linuxDoId（不会被 NextAuth 覆盖）
-        const linuxDoId = (user as { linuxDoId?: string }).linuxDoId;
+        // 獲取自定義字段 oidcSub（不會被 NextAuth 覆蓋）
+        const oidcSub = (user as { oidcSub?: string }).oidcSub;
         
-        // 重要：使用 linuxDoId 作为稳定的用户 ID
-        // NextAuth v5 会将 user.id 替换为内部 UUID，所以我们使用自定义字段
-        const stableUserId = linuxDoId || account?.providerAccountId || user.id;
+        // 重要：使用 oidcSub 作為穩定的用戶 ID
+        // NextAuth v5 會將 user.id 替換為內部 UUID，所以我們使用自定義字段
+        const stableUserId = oidcSub || account?.providerAccountId || user.id;
         
-        // 设置 token 中的用户 ID（用于后续请求）
+        // 設置 token 中的用戶 ID（用於後續請求）
         token.id = stableUserId;
         token.sub = stableUserId;
         token.role = (user as { role?: string }).role;
         
-        // 保存 OAuth 用户的额外信息
-        if (account?.provider === "linux-do") {
-          const username = (user as { username?: string }).username;
-          token.username = username;
-          token.trustLevel = (user as { trustLevel?: number }).trustLevel;
-          token.active = (user as { active?: boolean }).active;
-          token.silenced = (user as { silenced?: boolean }).silenced;
-          token.provider = "linux-do";
-          
-          // 检查用户名是否在管理员白名单中
+        // 保存 OIDC 用戶的額外信息
+        if (account?.provider === "oidc") {
+          token.provider = "oidc";
+        }
+        
+        // 檢查用戶名是否在管理員白名單中
+        if (token.email) {
           const adminUsernames = getAdminUsernames();
-          if (username && adminUsernames.includes(username)) {
+          const username = token.email.split("@")[0]; // 使用 email 前綴作為用戶名
+          if (adminUsernames.includes(username)) {
             token.role = "admin";
           }
         }
@@ -155,14 +141,10 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     },
     async session({ session, token }) {
       if (session.user) {
-        // 使用 token.id 或 token.sub 作为用户 ID（确保兼容性）
+        // 使用 token.id 或 token.sub 作為用戶 ID（確保兼容性）
         session.user.id = (token.id || token.sub) as string;
         (session.user as { role?: string }).role = token.role as string;
-        // 传递 OAuth 用户信息到 session
-        (session.user as { username?: string }).username = token.username as string;
-        (session.user as { trustLevel?: number }).trustLevel = token.trustLevel as number;
-        (session.user as { active?: boolean }).active = token.active as boolean;
-        (session.user as { silenced?: boolean }).silenced = token.silenced as boolean;
+        // 傳遞 OIDC 用戶信息到 session
         (session.user as { provider?: string }).provider = token.provider as string;
       }
       return session;
@@ -174,7 +156,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   session: {
     strategy: "jwt",
   },
-  // Vercel 部署必需：信任代理主机
+  // Vercel 部署必需：信任代理主機
   trustHost: true,
 });
 

@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: ProductPageProps) {
   }
 
   return {
-    title: `${product.name} - LDC Store`,
+    title: `${product.name} - 餘額 Store`,
     description: product.description || product.name,
   };
 }
@@ -85,10 +85,10 @@ export default async function ProductPage({ params }: ProductPageProps) {
       {/* Price & Stock */}
       <div className="mb-6 flex items-baseline justify-between rounded-lg border bg-muted/30 p-4">
         <div className="flex items-baseline gap-2">
-          <span className="text-2xl font-bold">{product.price} LDC</span>
+          <span className="text-2xl font-bold">{product.price} 餘額</span>
           {hasDiscount && (
             <span className="text-sm text-muted-foreground line-through">
-              {product.originalPrice} LDC
+              {product.originalPrice} 餘額
             </span>
           )}
         </div>

@@ -25,7 +25,7 @@ import { LinuxDoLogo } from "@/components/icons/linuxdo-logo"
 import { adminLogin } from "@/lib/actions/auth"
 
 const loginSchema = z.object({
-  password: z.string().min(1, "请输入密码"),
+  password: z.string().min(1, "請輸入密碼"),
 })
 
 type LoginFormValues = z.infer<typeof loginSchema>
@@ -59,16 +59,16 @@ export function LoginForm({
       if (!result.success) {
         setLoginError(result.message)
         setIsBlocked(result.blocked || false)
-        toast.error("登录失败", {
+        toast.error("登入失败", {
           description: result.message,
         })
       } else {
-        toast.success("登录成功")
+        toast.success("登入成功")
         router.push(callbackUrl)
         router.refresh()
       }
     } catch {
-      toast.error("登录失败", {
+      toast.error("登入失败", {
         description: "发生未知错误",
       })
     } finally {
@@ -76,13 +76,13 @@ export function LoginForm({
     }
   }
 
-  const handleLinuxDoLogin = async () => {
+  const handleOidcLogin = async () => {
     setIsOAuthLoading(true)
     try {
-      await signIn("linux-do", { callbackUrl })
+      await signIn("oidc", { callbackUrl })
     } catch {
-      toast.error("登录失败", {
-        description: "OAuth 登录发生错误",
+      toast.error("登入失敗", {
+        description: "OIDC 登入發生錯誤",
       })
       setIsOAuthLoading(false)
     }
@@ -97,7 +97,7 @@ export function LoginForm({
           <div className="bg-muted relative hidden md:block">
             <img
               src="/login-side.webp"
-              alt="LinuxDo Community"
+              alt="系統登入"
               className="absolute inset-0 h-full w-full object-cover"
             />
           </div>
@@ -107,28 +107,28 @@ export function LoginForm({
                 <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600">
                   <Lock className="h-7 w-7 text-white" />
                 </div>
-                <h1 className="text-2xl font-bold">管理员登录</h1>
+                <h1 className="text-2xl font-bold">管理員登入</h1>
                 <p className="text-muted-foreground text-balance">
-                  请使用管理密码或 Linux DO 账号登录
+                  請使用管理密碼或 OpenID Connect 帳號登入
                 </p>
               </div>
-              {/* 锁定警告 */}
+              {/* 鎖定警告 */}
               {isBlocked && loginError && (
                 <div className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
                   <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
                   <div>
-                    <p className="font-medium">账户已被临时锁定</p>
+                    <p className="font-medium">帳戶已被暫時鎖定</p>
                     <p className="mt-1 text-red-600 dark:text-red-400">{loginError}</p>
                   </div>
                 </div>
               )}
 
               <Field>
-                <FieldLabel htmlFor="password">管理密码</FieldLabel>
+                <FieldLabel htmlFor="password">管理密碼</FieldLabel>
                 <Input
                   id="password"
                   type="password"
-                  placeholder="输入管理密码"
+                  placeholder="輸入管理密碼"
                   className={cn(
                     "h-11",
                     loginError && !isBlocked && "border-red-500 focus-visible:ring-red-500"
@@ -155,10 +155,10 @@ export function LoginForm({
                   {isLoading ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      登录中...
+                      登入中...
                     </>
                   ) : (
-                    "登录"
+                    "登入"
                   )}
                 </Button>
               </Field>
@@ -171,23 +171,24 @@ export function LoginForm({
                   variant="outline"
                   className="h-11"
                   disabled={isDisabled}
-                  onClick={handleLinuxDoLogin}
+                  onClick={handleOidcLogin}
                 >
                   {isOAuthLoading ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      跳转中...
+                      跳轉中...
                     </>
                   ) : (
                     <>
-                      <LinuxDoLogo className="mr-2 h-4 w-4" />
-                      使用 Linux DO 账号登录
+                      {/* 替換 OIDC Logo 為通用圖標 */}
+                      <Lock className="mr-2 h-4 w-4" />
+                      使用 OpenID Connect 帳號登入
                     </>
                   )}
                 </Button>
               </Field>
               <FieldDescription className="text-center text-muted-foreground">
-                仅限管理员账号登录后台管理系统
+                僅限管理員帳號登入後台管理系統
               </FieldDescription>
             </FieldGroup>
           </form>

@@ -35,7 +35,7 @@ export const orderStatusConfig: Record<
 };
 
 export const paymentMethodLabels: Record<PaymentMethod, string> = {
-  ldc: "LDC 积分",
+  ldc: "餘額 积分",
   alipay: "支付宝",
   wechat: "微信",
   usdt: "USDT",

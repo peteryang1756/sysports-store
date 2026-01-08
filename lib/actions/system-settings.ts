@@ -15,10 +15,10 @@ const SYSTEM_SETTING_KEYS = {
 } as const;
 
 export async function getSystemSettings(): Promise<SystemSettings> {
-  const envSiteName = process.env.NEXT_PUBLIC_SITE_NAME || "LDC Store";
+  const envSiteName = process.env.NEXT_PUBLIC_SITE_NAME || "餘額 Store";
   const envSiteDescription =
     process.env.NEXT_PUBLIC_SITE_DESCRIPTION ||
-    "基于 Linux DO Credit 的虚拟商品自动发卡平台";
+    "基于 OIDC Credit 的虚拟商品自动发卡平台";
 
   const keys = Object.values(SYSTEM_SETTING_KEYS);
   const rows = await db

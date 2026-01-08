@@ -1,13 +1,13 @@
 "use server";
 
 /**
- * 订单相关 Server Actions
+ * 訂單相關 Server Actions
  *
- * 时区策略说明：
- * - 所有时间使用 JavaScript Date 对象（内部为 UTC 时间戳）
- * - 数据库字段为 timestamp with time zone，PostgreSQL 自动以 UTC 存储
- * - 过期判断使用数据库 NOW() 函数，确保与存储时间一致
- * - 前端显示时浏览器自动转换为用户本地时区
+ * 時區策略說明：
+ * - 所有時間使用 JavaScript Date 對象（內部為 UTC 時間戳）
+ * - 數據庫字段為 timestamp with time zone，PostgreSQL 自動以 UTC 存儲
+ * - 過期判斷使用數據庫 NOW() 函數，確保與存儲時間一致
+ * - 前端顯示時瀏覽器自動轉換為用戶本地時區
  */
 
 import { db, orders, cards, products } from "@/lib/db";
@@ -15,7 +15,12 @@ import { eq, and, sql, desc, inArray } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { headers } from "next/headers";
 import { createOrderSchema, type CreateOrderInput } from "@/lib/validations/order";
-import { createPayment, refundOrder, isRefundEnabled, getRefundMode, getClientRefundParams, type PaymentFormData, type RefundMode, type ClientRefundParams } from "@/lib/payment/ldc";
+import { 
+  initializeCheckout,
+  refundOrder,
+  type RefundMode,
+  type ClientRefundParams 
+} from "@/lib/payment/credit";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { requireAdmin } from "@/lib/auth-utils";
@@ -24,7 +29,7 @@ import { getSystemSettings } from "@/lib/actions/system-settings";
 import { logger, getRequestIdFromHeaders } from "@/lib/logger";
 
 /**
- * 从请求头自动获取网站 URL
+ * 從請求頭自動獲取網站 URL
  */
 async function getSiteUrl(): Promise<string> {
   const headersList = await headers();
@@ -33,50 +38,50 @@ async function getSiteUrl(): Promise<string> {
   return `${protocol}://${host}`;
 }
 
-// 生成订单号: 时间戳 + 随机字符
+// 生成訂單號: 時間戳 + 隨機字符
 function generateOrderNo(): string {
   const timestamp = Date.now().toString(36).toUpperCase();
   const random = nanoid(6).toUpperCase();
-  return `LD${timestamp}${random}`;
+  return `CR${timestamp}${random}`; // 改為 CR 前綴代表 Credit
 }
 
 export interface CreateOrderResult {
   success: boolean;
   message: string;
   orderNo?: string;
-  paymentForm?: PaymentFormData;
+  checkoutUrl?: string; // 新增 checkoutUrl 字段
 }
 
 /**
- * 创建订单
- * 1. 验证登录状态
- * 2. 验证输入
- * 3. 检查库存
- * 4. 创建订单并锁定卡密（使用事务）
- * 5. 调用支付接口获取支付链接
+ * 創建訂單
+ * 1. 驗證登入狀態
+ * 2. 驗證輸入
+ * 3. 檢查庫存
+ * 4. 創建訂單並鎖定卡密（使用事務）
+ * 5. 調用 Credit 平台 API 獲取 checkoutUrl
  * 
- * 仅登录用户可下单
+ * 僅登入用戶可下單
  */
 export async function createOrder(input: CreateOrderInput): Promise<CreateOrderResult> {
   const requestId = await getRequestIdFromHeaders();
   const log = logger.child({ requestId, action: "createOrder" });
 
-  // 1. 验证登录状态
+  // 1. 驗證登入狀態
   const session = await auth();
-  const user = session?.user as { id?: string; username?: string; provider?: string } | undefined;
+  const user = session?.user as { id?: string; provider?: string } | undefined;
 
-  if (!user?.id || user.provider !== "linux-do") {
-    log.warn("未登录用户尝试创建订单");
+  if (!user?.id || user.provider !== "oidc") {
+    log.warn("未登入用戶嘗試創建訂單");
     return {
       success: false,
-      message: "请先登录后再下单",
+      message: "請先登入後再下單",
     };
   }
 
-  // 2. 验证输入
+  // 2. 驗證輸入
   const validationResult = createOrderSchema.safeParse(input);
   if (!validationResult.success) {
-    log.warn({ issues: validationResult.error.issues }, "创建订单参数校验失败");
+    log.warn({ issues: validationResult.error.issues }, "創建訂單參數校驗失敗");
     return {
       success: false,
       message: validationResult.error.issues[0].message,
@@ -86,12 +91,12 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
   const { productId, quantity, paymentMethod } = validationResult.data;
 
   try {
-    log.info({ userId: user.id, productId, quantity, paymentMethod }, "开始创建订单");
+    log.info({ userId: user.id, productId, quantity, paymentMethod }, "開始創建訂單");
 
-    // 2.1 释放过期订单，确保库存准确（懒加载策略）
+    // 2.1 釋放過期訂單，確保庫存準確（懶加載策略）
     await releaseExpiredOrders();
     
-    // 2.2 获取商品信息
+    // 2.2 獲取商品信息
     const product = await db.query.products.findFirst({
       where: and(eq(products.id, productId), eq(products.isActive, true)),
     });
@@ -100,19 +105,19 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
       return { success: false, message: "商品不存在或已下架" };
     }
 
-    // 验证购买数量限制
+    // 驗證購買數量限制
     if (quantity < product.minQuantity || quantity > product.maxQuantity) {
       return {
         success: false,
-        message: `购买数量需在 ${product.minQuantity} - ${product.maxQuantity} 之间`,
+        message: `購買數量需在 ${product.minQuantity} - ${product.maxQuantity} 之間`,
       };
     }
 
     const { orderExpireMinutes } = await getSystemSettings();
 
-    // 3. 使用事务处理订单创建和卡密锁定
+    // 3. 使用事務處理訂單創建和卡密鎖定
     const result = await db.transaction(async (tx) => {
-      // 3.1 查询可用库存（使用 FOR UPDATE 锁定行）
+      // 3.1 查詢可用庫存（使用 FOR UPDATE 鎖定行）
       const availableCards = await tx
         .select({ id: cards.id })
         .from(cards)
@@ -121,16 +126,16 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
         .for("update");
 
       if (availableCards.length < quantity) {
-        throw new Error(`库存不足，当前仅剩 ${availableCards.length} 件`);
+        throw new Error(`庫存不足，當前僅剩 ${availableCards.length} 件`);
       }
 
       const cardIds = availableCards.map((c) => c.id);
       const orderNo = generateOrderNo();
       const totalAmount = parseFloat(product.price) * quantity;
-      // 计算订单过期时间（UTC 时间戳，存入数据库时自动转换）
+      // 計算訂單過期時間（UTC 時間戳，存入數據庫時自動轉換）
       const expiredAt = getExpireTime(orderExpireMinutes);
 
-      // 3.2 创建订单
+      // 3.2 創建訂單
       const [newOrder] = await tx
         .insert(orders)
         .values({
@@ -142,12 +147,11 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
           totalAmount: totalAmount.toFixed(2),
           paymentMethod,
           userId: user.id,
-          username: user.username,
           expiredAt,
         })
         .returning();
 
-      // 3.3 锁定卡密
+      // 3.3 鎖定卡密
       await tx
         .update(cards)
         .set({
@@ -166,30 +170,45 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
       return { order: newOrder, totalAmount };
     });
 
-    // 4. 刷新页面缓存，确保库存显示准确
+    // 4. 刷新頁面緩存，確保庫存顯示準確
     revalidatePath("/");
     revalidatePath(`/product/${product.slug}`);
 
-    // 5. 调用支付接口（如果是 LDC 支付）
-    let paymentForm: PaymentFormData | undefined;
-    if (paymentMethod === "ldc") {
+    // 5. 調用 Credit 平台 API（如果是 credit 支付）
+    let checkoutUrl: string | undefined;
+    if (paymentMethod === "credit") {
       try {
         const siteUrl = await getSiteUrl();
-        paymentForm = createPayment(
+        const checkoutResult = await initializeCheckout(
+          Math.round(result.totalAmount * 100), // 轉換為分（最小單位）
           result.order.orderNo,
-          result.totalAmount,
           product.name,
-          siteUrl
+          `${siteUrl}/order/result?orderNo=${result.order.orderNo}`
         );
+
+        if (checkoutResult.success && checkoutResult.checkoutUrl) {
+          checkoutUrl = checkoutResult.checkoutUrl;
+        } else {
+          // 支付 API 調用失敗，但訂單已創建
+          log.error(
+            { err: checkoutResult.error, orderNo: result.order.orderNo, userId: user.id },
+            "Credit 平台支付初始化失敗（訂單已創建）"
+          );
+          return {
+            success: true,
+            message: "訂單創建成功，但支付頁面生成失敗，請稍後重試支付",
+            orderNo: result.order.orderNo,
+          };
+        }
       } catch (error) {
-        // 支付接口调用失败，但订单已创建
+        // 支付接口調用失敗，但訂單已創建
         log.error(
           { err: error, orderNo: result.order.orderNo, userId: user.id },
-          "创建支付链接失败（订单已创建）"
+          "創建支付鏈接失敗（訂單已創建）"
         );
         return {
           success: true,
-          message: "订单创建成功，但支付链接生成失败，请稍后重试支付",
+          message: "訂單創建成功，但支付鏈接生成失敗，請稍後重試支付",
           orderNo: result.order.orderNo,
         };
       }
@@ -204,32 +223,32 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
         totalAmount: result.totalAmount,
         paymentMethod,
       },
-      "订单创建成功"
+      "訂單創建成功"
     );
 
     return {
       success: true,
-      message: "订单创建成功",
+      message: "訂單創建成功",
       orderNo: result.order.orderNo,
-      paymentForm,
+      checkoutUrl,
     };
   } catch (error) {
     log.error(
       { err: error, userId: user.id, productId, quantity, paymentMethod },
-      "创建订单失败"
+      "創建訂單失敗"
     );
     return {
       success: false,
-      message: error instanceof Error ? error.message : "创建订单失败，请稍后重试",
+      message: error instanceof Error ? error.message : "創建訂單失敗，請稍後重試",
     };
   }
 }
 
 /**
- * 处理支付成功回调
- * 1. 更新订单状态
- * 2. 更新卡密状态为已售出
- * 3. 更新商品销量
+ * 處理支付成功回調
+ * 1. 更新訂單狀態
+ * 2. 更新卡密狀態為已售出
+ * 3. 更新商品銷量
  */
 export async function handlePaymentSuccess(
   orderNo: string,
@@ -240,7 +259,7 @@ export async function handlePaymentSuccess(
     let productSlug: string | null = null;
 
     await db.transaction(async (tx) => {
-      // 1. 获取并更新订单
+      // 1. 獲取並更新訂單
       const [order] = await tx
         .update(orders)
         .set({
@@ -253,10 +272,10 @@ export async function handlePaymentSuccess(
         .returning();
 
       if (!order) {
-        throw new Error("订单不存在或已处理");
+        throw new Error("訂單不存在或已處理");
       }
 
-      // 2. 更新卡密状态为已售出
+      // 2. 更新卡密狀態為已售出
       await tx
         .update(cards)
         .set({
@@ -265,7 +284,7 @@ export async function handlePaymentSuccess(
         })
         .where(eq(cards.orderId, order.id));
 
-      // 3. 更新商品销量
+      // 3. 更新商品銷量
       if (order.productId) {
         await tx
           .update(products)
@@ -275,7 +294,7 @@ export async function handlePaymentSuccess(
           })
           .where(eq(products.id, order.productId));
 
-        // 获取商品 slug 用于刷新缓存
+        // 獲取商品 slug 用於刷新緩存
         const product = await tx.query.products.findFirst({
           where: eq(products.id, order.productId),
           columns: { slug: true },
@@ -284,17 +303,17 @@ export async function handlePaymentSuccess(
       }
     });
 
-    // 刷新页面缓存
+    // 刷新頁面緩存
     revalidatePath("/admin/orders");
     revalidatePath("/admin");
     revalidatePath("/");
     if (productSlug) {
       revalidatePath(`/product/${productSlug}`);
     }
-    log.info("支付成功回调处理完成");
+    log.info("支付成功回調處理完成");
     return true;
   } catch (error) {
-    logger.error({ err: error, action: "handlePaymentSuccess", orderNo, tradeNo }, "处理支付成功回调失败");
+    logger.error({ err: error, action: "handlePaymentSuccess", orderNo, tradeNo }, "處理支付成功回調失敗");
     return false;
   }
 }
@@ -443,15 +462,15 @@ export async function adminCompleteOrder(
 }
 
 /**
- * 获取当前登录用户的历史订单
+ * 獲取當前登入用戶的歷史訂單
  */
 export async function getUserOrders() {
   try {
     const session = await auth();
-    const user = session?.user as { id?: string; username?: string; provider?: string } | undefined;
+    const user = session?.user as { id?: string; provider?: string } | undefined;
 
-    if (!user?.id || user.provider !== "linux-do") {
-      return { success: false, message: "请先登录", data: [] };
+    if (!user?.id || user.provider !== "oidc") {
+      return { success: false, message: "請先登入", data: [] };
     }
 
     const userOrders = await db.query.orders.findMany({
@@ -469,7 +488,7 @@ export async function getUserOrders() {
     });
 
     const ordersWithCards = userOrders.map((order) => {
-      // 仅当订单已完成时才显示卡密
+      // 僅當訂單已完成時才顯示卡密
       const cardsToShow =
         order.status === "completed" || order.status === "paid"
           ? order.cards.filter((c) => c.status === "sold")
@@ -493,11 +512,14 @@ export async function getUserOrders() {
       data: ordersWithCards,
     };
   } catch (error) {
-    console.error("获取用户订单失败:", error);
+    console.error("獲取用戶訂單失敗:", error);
     return {
       success: false,
-      message: "获取订单失败，请稍后重试",
+      message: "獲取訂單失敗，請稍後重試",
       data: [],
+    };
+  }
+}
     };
   }
 }
@@ -510,8 +532,8 @@ export async function getOrderByNo(orderNo: string) {
     const session = await auth();
     const user = session?.user as { id?: string; provider?: string } | undefined;
 
-    if (!user?.id || user.provider !== "linux-do") {
-      return { success: false, message: "请先登录" };
+    if (!user?.id || user.provider !== "oidc") {
+      return { success: false, message: "请先登入" };
     }
 
     const order = await db.query.orders.findFirst({
@@ -566,7 +588,7 @@ export async function getOrderByNo(orderNo: string) {
 /**
  * 用户申请退款
  * 仅已完成的订单可以申请退款
- * 需要配置 LDC_PROXY_URL 才能使用退款功能
+ * 需要配置 餘額_PROXY_URL 才能使用退款功能
  */
 export async function requestRefund(
   orderNo: string,
@@ -584,9 +606,9 @@ export async function requestRefund(
     const session = await auth();
     const user = session?.user as { id?: string; provider?: string } | undefined;
 
-    if (!user?.id || user.provider !== "linux-do") {
-      log.warn("未登录用户尝试申请退款");
-      return { success: false, message: "请先登录" };
+    if (!user?.id || user.provider !== "oidc") {
+      log.warn("未登入用户尝试申请退款");
+      return { success: false, message: "请先登入" };
     }
 
     if (!reason || reason.trim().length < 5) {
@@ -640,8 +662,8 @@ export async function requestRefund(
 
 /**
  * 管理员审批退款 - 通过
- * 调用 LDC 退款接口完成退款
- * 需要配置 LDC_PROXY_URL 才能使用退款功能
+ * 调用 餘額 退款接口完成退款
+ * 需要配置 餘額_PROXY_URL 才能使用退款功能
  */
 export async function approveRefund(
   orderId: string,
@@ -649,7 +671,7 @@ export async function approveRefund(
 ): Promise<{ success: boolean; message: string }> {
   // 检查退款功能是否启用
   if (!isRefundEnabled()) {
-    return { success: false, message: "退款功能未启用，请配置 LDC_PROXY_URL" };
+    return { success: false, message: "退款功能未启用，请配置 餘額_PROXY_URL" };
   }
 
   try {
@@ -682,13 +704,13 @@ export async function approveRefund(
       return { success: false, message: "订单缺少支付流水号，无法退款" };
     }
 
-    // 调用 LDC 退款接口
+    // 调用 餘額 退款接口
     const refundResult = await refundOrder(order.tradeNo, order.totalAmount);
 
     if (refundResult.code !== 1) {
       log.error(
         { refundCode: refundResult.code, refundMsg: refundResult.msg, orderNo: order.orderNo },
-        "LDC 退款接口返回错误"
+        "餘額 退款接口返回错误"
       );
       return { 
         success: false, 
@@ -835,7 +857,7 @@ export async function getOrderRefundMode(): Promise<RefundMode> {
 
 /**
  * 获取客户端退款所需的参数
- * 用于客户端模式下，前端直接调用 LDC API
+ * 用于客户端模式下，前端直接调用 餘額 API
  */
 export async function getClientRefundData(
   orderId: string
@@ -892,7 +914,7 @@ export async function getClientRefundData(
 
 /**
  * 客户端退款成功后标记订单已退款
- * 用于客户端模式下，前端调用 LDC API 成功后更新数据库
+ * 用于客户端模式下，前端调用 餘額 API 成功后更新数据库
  */
 export async function markOrderRefunded(
   orderId: string,

@@ -1,5 +1,5 @@
 /**
- * 登录速率限制器（数据库存储）
+ * 登入速率限制器（数据库存储）
  * 用于防止管理员密码暴力破解攻击
  */
 
@@ -29,7 +29,7 @@ export interface RateLimitResult {
 }
 
 /**
- * 检查是否允许登录尝试
+ * 检查是否允许登入尝试
  * @param identifier 标识符（通常是 IP 地址）
  */
 export async function checkRateLimit(identifier: string): Promise<RateLimitResult> {
@@ -57,7 +57,7 @@ export async function checkRateLimit(identifier: string): Promise<RateLimitResul
         remaining: 0,
         resetIn,
         blocked: true,
-        message: `登录尝试次数过多，请 ${Math.ceil(resetIn / 60)} 分钟后再试`,
+        message: `登入尝试次数过多，请 ${Math.ceil(resetIn / 60)} 分钟后再试`,
       };
     }
   }
@@ -93,7 +93,7 @@ export async function checkRateLimit(identifier: string): Promise<RateLimitResul
 }
 
 /**
- * 记录登录失败
+ * 记录登入失败
  * @param identifier 标识符（通常是 IP 地址）
  */
 export async function recordFailedAttempt(identifier: string): Promise<RateLimitResult> {
@@ -137,7 +137,7 @@ export async function recordFailedAttempt(identifier: string): Promise<RateLimit
           remaining: 0,
           resetIn,
           blocked: true,
-          message: `登录尝试次数过多，请 ${Math.ceil(resetIn / 60)} 分钟后再试`,
+          message: `登入尝试次数过多，请 ${Math.ceil(resetIn / 60)} 分钟后再试`,
         };
       }
     }
@@ -186,7 +186,7 @@ export async function recordFailedAttempt(identifier: string): Promise<RateLimit
         remaining: 0,
         resetIn,
         blocked: true,
-        message: `登录尝试次数过多，账户已被临时锁定 ${Math.ceil(resetIn / 60)} 分钟`,
+        message: `登入尝试次数过多，账户已被临时锁定 ${Math.ceil(resetIn / 60)} 分钟`,
       };
     }
 
@@ -211,7 +211,7 @@ export async function recordFailedAttempt(identifier: string): Promise<RateLimit
 }
 
 /**
- * 登录成功后清除记录
+ * 登入成功后清除记录
  * @param identifier 标识符
  */
 export async function clearRateLimit(identifier: string): Promise<void> {
